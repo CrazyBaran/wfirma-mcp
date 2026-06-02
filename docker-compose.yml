@@ -1,0 +1,13 @@
+services:
+  wfirma-mcp:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - WFIRMA_ACCESS_KEY=${WFIRMA_ACCESS_KEY}
+      - WFIRMA_SECRET_KEY=${WFIRMA_SECRET_KEY}
+      - WFIRMA_APP_KEY=${WFIRMA_APP_KEY}
+      - WFIRMA_COMPANY_ID=${WFIRMA_COMPANY_ID:-}
+      - WFIRMA_TRANSPORT=http
+      - WFIRMA_HTTP_PORT=8000
+    restart: unless-stopped
