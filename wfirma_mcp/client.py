@@ -60,13 +60,14 @@ class WfirmaClient:
                 result[child.tag] = child_data
         return result
 
-    async def call(
+    def _prepare_request(
         self,
         module: str,
         action: str,
         entity_id: int | None = None,
         payload: dict | None = None,
-    ) -> dict:
+    ) -> tuple[str, bytes]:
+        """Build the (url, body) pair for an API call. Shared by call() and call_raw()."""
         url = f"{self._config.base_url}/{module}/{action}"
         if entity_id is not None:
             url = f"{url}/{entity_id}"
@@ -79,12 +80,28 @@ class WfirmaClient:
             if payload is None:
                 payload = {entity_name: {"id": str(entity_id)}}
             elif entity_name in payload and isinstance(payload[entity_name], dict):
-                payload[entity_name] = {"id": str(entity_id), **payload[entity_name]}
+                # Rebuild rather than assign into the caller's dict, which would
+                # leave the injected id behind in a payload they may reuse.
+                payload = {
+                    **payload,
+                    entity_name: {"id": str(entity_id), **payload[entity_name]},
+                }
 
         if payload:
             body = self._build_xml(module, payload)
         else:
             body = b'<?xml version="1.0" encoding="UTF-8"?><api></api>'
+
+        return url, body
+
+    async def call(
+        self,
+        module: str,
+        action: str,
+        entity_id: int | None = None,
+        payload: dict | None = None,
+    ) -> dict:
+        url, body = self._prepare_request(module, action, entity_id, payload)
 
         try:
             async with httpx.AsyncClient() as http:
@@ -110,3 +127,48 @@ class WfirmaClient:
         if module_el is None:
             return {}
         return self._xml_to_dict(module_el)
+
+    async def call_raw(
+        self,
+        module: str,
+        action: str,
+        entity_id: int | None = None,
+        payload: dict | None = None,
+    ) -> bytes:
+        """Like call(), but returns the raw response body instead of parsed XML.
+
+        `documents/download` answers with the file itself (Content-Type
+        application/pdf), so call() cannot be used - it would try to parse the
+        PDF as XML. Failures on this endpoint are still reported as an XML
+        status document, so that case is detected and raised like any other.
+        """
+        url, body = self._prepare_request(module, action, entity_id, payload)
+
+        try:
+            async with httpx.AsyncClient() as http:
+                response = await http.post(url, content=body, headers=self._auth_headers)
+                response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise WfirmaApiError(f"HTTP {exc.response.status_code}") from exc
+
+        content = response.content
+
+        # A binary payload is the success case; an XML body here means the API
+        # rejected the request and is reporting why.
+        stripped = content.lstrip()
+        if stripped.startswith(b"<?xml") or stripped.startswith(b"<api"):
+            try:
+                root = etree.fromstring(content)
+            except etree.XMLSyntaxError:
+                return content
+            status_el = root.find(".//status/code")
+            if status_el is not None and status_el.text != "OK":
+                status_code = status_el.text or "UNKNOWN"
+                error_msg_el = root.find(".//status/message")
+                if error_msg_el is None:
+                    error_msg_el = root.find(".//error/message")
+                error_msg = error_msg_el.text if error_msg_el is not None else status_code
+                exc_class = ERROR_MAP.get(status_code, WfirmaApiError)
+                raise exc_class(error_msg)
+
+        return content

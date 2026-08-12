@@ -12,7 +12,7 @@ from wfirma_mcp.modules import (
     tags, vat_codes, notes, company_accounts,
     declaration_countries, invoice_deliveries,
     invoice_descriptions, translation_languages,
-    ledger_operation_schemas,
+    documents, ledger_operation_schemas,
 )
 
 
@@ -26,7 +26,8 @@ def create_server() -> FastMCP:
             "This server provides access to the wFirma.pl accounting system. "
             "Use the tools to manage invoices, contractors, payments, expenses, goods, series, "
             "tags, VAT codes, notes, company accounts, invoice deliveries, invoice descriptions, "
-            "declaration countries, translation languages, and ledger operation schemas. "
+            "declaration countries, translation languages, documents (file attachments), "
+            "and ledger operation schemas. "
             "All monetary values are strings in the format '100.00'. "
             "Dates use the format 'YYYY-MM-DD'."
         ),
@@ -46,6 +47,7 @@ def create_server() -> FastMCP:
     invoice_deliveries.register(mcp, client)
     invoice_descriptions.register(mcp, client)
     translation_languages.register(mcp, client)
+    documents.register(mcp, client)
     ledger_operation_schemas.register(mcp, client)
 
     return mcp

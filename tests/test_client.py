@@ -122,6 +122,58 @@ async def test_call_raises_api_error_on_http_5xx(client):
         await client.call("invoices", "find")
 
 
+@respx.mock
+async def test_call_raw_returns_binary_body(client):
+    pdf = b"%PDF-1.4\nbinary content"
+    route = respx.post("https://api2.wfirma.pl/documents/download/5").mock(
+        return_value=httpx.Response(
+            200, content=pdf, headers={"Content-Type": "application/pdf"}
+        )
+    )
+
+    result = await client.call_raw("documents", "download", entity_id=5)
+
+    assert route.called
+    assert result == pdf
+    # The id belongs in the body as well as the URL, same as call().
+    root = etree.fromstring(route.calls[0].request.content)
+    assert root.find(".//document/id").text == "5"
+
+
+@respx.mock
+async def test_call_raw_raises_on_xml_error_body(client):
+    respx.post("https://api2.wfirma.pl/documents/download/999").mock(
+        return_value=httpx.Response(
+            200,
+            content=b'<?xml version="1.0"?><api><status><code>NOT_FOUND</code></status>'
+                    b"<error><message>No such document</message></error></api>",
+        )
+    )
+
+    with pytest.raises(WfirmaNotFoundError, match="No such document"):
+        await client.call_raw("documents", "download", entity_id=999)
+
+
+@respx.mock
+async def test_call_raw_raises_api_error_on_http_5xx(client):
+    respx.post("https://api2.wfirma.pl/documents/download/1").mock(
+        return_value=httpx.Response(500, content=b"boom")
+    )
+
+    with pytest.raises(WfirmaApiError):
+        await client.call_raw("documents", "download", entity_id=1)
+
+
+def test_prepare_request_does_not_mutate_caller_payload(client):
+    payload = {"invoice": {"payment_method": "transfer"}}
+
+    client._prepare_request("invoices", "edit", entity_id=7, payload=payload)
+
+    assert payload == {"invoice": {"payment_method": "transfer"}}, (
+        "the injected id must not leak back into the caller's dict"
+    )
+
+
 def test_dict_to_xml_nested(client):
     xml_bytes = client._build_xml("invoices", {"invoice": {"name": "Test", "amount": "100"}})
     root = etree.fromstring(xml_bytes)
