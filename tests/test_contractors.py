@@ -37,7 +37,8 @@ async def test_find_contractors_calls_client(mcp, client):
         "find",
         payload={
             "parameters": {
-                "pagination": {"page": "1", "limit": "20"},
+                "page": "1",
+                "limit": "20",
             }
         },
     )

@@ -33,7 +33,7 @@ async def test_find_company_accounts_calls_client(mcp, client):
 
     client.call.assert_called_once_with(
         "company_accounts", "find",
-        payload={"parameters": {"pagination": {"page": "1", "limit": "20"}}},
+        payload={"parameters": {"page": "1", "limit": "20"}},
     )
     assert "10-00" in result
 

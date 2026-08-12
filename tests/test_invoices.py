@@ -37,7 +37,8 @@ async def test_find_invoices_calls_client(mcp, client):
         "find",
         payload={
             "parameters": {
-                "pagination": {"page": "2", "limit": "10"},
+                "page": "2",
+                "limit": "10",
             }
         },
     )
@@ -53,7 +54,7 @@ async def test_find_invoices_with_conditions(mcp, client):
     payload = call_args.kwargs["payload"]
     conditions = payload["parameters"]["conditions"]
     assert conditions == {
-        "condition": {"field": "payment_state", "operator": "eq", "value": "unpaid"}
+        "condition": [{"field": "payment_state", "operator": "eq", "value": "unpaid"}]
     }
 
 

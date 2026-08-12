@@ -33,7 +33,7 @@ async def test_find_vat_codes_calls_client(mcp, client):
 
     client.call.assert_called_once_with(
         "vat_codes", "find",
-        payload={"parameters": {"pagination": {"page": "1", "limit": "20"}}},
+        payload={"parameters": {"page": "1", "limit": "20"}},
     )
     assert "23%" in result
 

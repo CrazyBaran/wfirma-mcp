@@ -33,7 +33,7 @@ async def test_find_invoice_descriptions_calls_client(mcp, client):
 
     client.call.assert_called_once_with(
         "invoice_descriptions", "find",
-        payload={"parameters": {"pagination": {"page": "1", "limit": "20"}}},
+        payload={"parameters": {"page": "1", "limit": "20"}},
     )
     assert "Standardowa" in result
 

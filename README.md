@@ -158,8 +158,38 @@ claude mcp add --transport http wfirma http://localhost:8000/mcp
 
 - **Wartości pieniężne** są stringami w formacie `"100.00"` (dwa miejsca po przecinku, separator kropka)
 - **Daty** w formacie `"YYYY-MM-DD"`
-- **Filtrowanie** przez parametr `conditions` — słownik `{pole: wartość}` filtrów równości, np. `{"payment_state": "unpaid"}`
 - **Paginacja** przez parametry `page` (od 1) i `limit`
+
+### Filtrowanie — `conditions`
+
+Najprostsza forma to słownik filtrów równości:
+
+```json
+{"payment_state": "unpaid"}
+```
+
+Wartość może też być słownikiem `{operator: wartość}` — każdy operator daje osobny warunek,
+więc zakres na jednym polu zapisuje się w jednym wpisie:
+
+```json
+{"date": {"ge": "2026-01-01", "le": "2026-01-31"}}
+```
+
+Dostępne operatory: `eq`, `ne`, `gt`, `lt`, `ge`, `le`, `like`, `not like`, `in`,
+`is null`, `is not null`. Dla `in` wartością może być lista. Warunki łączone są przez `AND`.
+
+### Ograniczanie odpowiedzi — `fields`
+
+Każde narzędzie `find_*` przyjmuje opcjonalny `fields` — listę kolumn w notacji `Model.pole`.
+Ograniczenie jest realizowane po stronie API wFirmy, więc zmniejsza zarówno rozmiar
+odpowiedzi, jak i czas zapytania:
+
+```json
+{"fields": ["Invoice.id", "Invoice.fullnumber", "Invoice.date", "Invoice.brutto"]}
+```
+
+Bez `fields` API zwraca komplet pól, co przy 20 rekordach potrafi przekroczyć limit
+kontekstu modelu.
 
 ## Testy
 

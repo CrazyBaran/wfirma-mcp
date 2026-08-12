@@ -33,7 +33,7 @@ async def test_find_declaration_countries_calls_client(mcp, client):
 
     client.call.assert_called_once_with(
         "declaration_countries", "find",
-        payload={"parameters": {"pagination": {"page": "1", "limit": "20"}}},
+        payload={"parameters": {"page": "1", "limit": "20"}},
     )
     assert "Polska" in result
 

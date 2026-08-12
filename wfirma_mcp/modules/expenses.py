@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from wfirma_mcp.client import WfirmaClient
 
 from wfirma_mcp.exceptions import WfirmaError
-from wfirma_mcp.modules._utils import find_payload
+from wfirma_mcp.modules._utils import as_list, find_payload, response_total
 
 # Module-level cache: {schema_id (str) -> full schema dict from API}
 # Lifetime: server process. Cleared on restart or via clear_expense_schema_cache tool.
@@ -57,10 +57,11 @@ def register(mcp: "FastMCP", client: "WfirmaClient") -> None:
         limit: int = 20,
         page: int = 1,
         conditions: dict = {},
+        fields: list[str] | None = None,
     ) -> str:
-        """Find expenses with optional filters. conditions is a dict of {field: value} equality filters."""
+        """Find expenses with optional filters. conditions filters records: {"name": "X"} or {"date": {"ge": "2026-01-01", "le": "2026-01-31"}} (operators: eq, ne, gt, lt, ge, le, like, not like, in, is null, is not null). fields limits the response to the listed columns in Model.field notation, e.g. ["Expense.id", "Expense.name"] - use it to keep responses small."""
         try:
-            payload = find_payload(page, limit, conditions)
+            payload = find_payload(page, limit, conditions, fields)
             result = await client.call("expenses", "find", payload=payload)
             return json.dumps(result, ensure_ascii=False)
         except WfirmaError as e:
@@ -115,29 +116,16 @@ def register(mcp: "FastMCP", client: "WfirmaClient") -> None:
             date_from = f"{year:04d}-{month:02d}-01"
             date_to = f"{year:04d}-{month:02d}-{last_day:02d}"
 
-            base_payload: dict = {
-                "parameters": {
-                    "pagination": {"page": "1", "limit": "100"},
-                    "conditions": {
-                        "condition": [
-                            {"field": "date", "operator": "gte", "value": date_from},
-                            {"field": "date", "operator": "lte", "value": date_to},
-                        ]
-                    },
-                }
-            }
+            date_range = {"date": {"gte": date_from, "lte": date_to}}
 
             expenses_list: list[dict] = []
             total: int | None = None
             for page in range(1, 11):  # max 10 pages = 1000 expenses
-                base_payload["parameters"]["pagination"] = {"page": str(page), "limit": "100"}
-                result = await client.call("expenses", "find", payload=base_payload)
-                raw = result.get("expense", [])
-                if isinstance(raw, dict):
-                    raw = [raw]
-                expenses_list.extend(raw)
+                payload = find_payload(page, 100, date_range)
+                result = await client.call("expenses", "find", payload=payload)
+                expenses_list.extend(as_list(result.get("expense")))
                 if total is None:
-                    total = int(result.get("parameters", {}).get("total") or 0)
+                    total = response_total(result)
                 if len(expenses_list) >= total:
                     break
 

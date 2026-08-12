@@ -38,7 +38,8 @@ async def test_find_expenses_calls_client(mcp, client):
         "find",
         payload={
             "parameters": {
-                "pagination": {"page": "1", "limit": "20"},
+                "page": "1",
+                "limit": "20",
             }
         },
     )
@@ -54,7 +55,7 @@ async def test_find_expenses_with_conditions(mcp, client):
     payload = call_args.kwargs["payload"]
     conditions = payload["parameters"]["conditions"]
     assert conditions == {
-        "condition": {"field": "name", "operator": "eq", "value": "Czynsz"}
+        "condition": [{"field": "name", "operator": "eq", "value": "Czynsz"}]
     }
 
 
@@ -225,7 +226,7 @@ async def test_find_expenses_by_month_paginates(mcp, client):
 
     async def side_effect(module, action, **kwargs):
         if module == "expenses":
-            page = int(kwargs["payload"]["parameters"]["pagination"]["page"])
+            page = int(kwargs["payload"]["parameters"]["page"])
             pages_fetched.append(page)
             return {
                 "expense": [make_expense(str(page))],

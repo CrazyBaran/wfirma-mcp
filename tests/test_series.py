@@ -37,7 +37,8 @@ async def test_find_series_calls_client(mcp, client):
         "find",
         payload={
             "parameters": {
-                "pagination": {"page": "1", "limit": "20"},
+                "page": "1",
+                "limit": "20",
             }
         },
     )
@@ -53,7 +54,7 @@ async def test_find_series_with_conditions(mcp, client):
     payload = call_args.kwargs["payload"]
     conditions = payload["parameters"]["conditions"]
     assert conditions == {
-        "condition": {"field": "name", "operator": "eq", "value": "FV"}
+        "condition": [{"field": "name", "operator": "eq", "value": "FV"}]
     }
 
 
