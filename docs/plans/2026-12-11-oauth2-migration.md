@@ -55,7 +55,8 @@ request body format, and whether a `http://127.0.0.1` redirect is accepted.
 |---|---|---|
 | `wfirma_mcp/config.py` | Reads 3 API keys from env; also parses commented-out `# KEY=` lines in `.env` | Reads OAuth client settings and the token store. Drop the commented-line fallback. |
 | `wfirma_mcp/client.py` | Sends key headers, `companyId` header | Sends `Authorization: Bearer`, query `oauth_version=2` and `company_id`. Maps the new error codes. |
-| `wfirma_mcp/server.py` | One `main()` that starts the server | `main()` becomes the CLI entry point with subcommands. |
+| `wfirma_mcp/server.py` | One `main()` that starts the server | Unchanged entry point (`wfirma-mcp`). Only the HTTP transport hardening below. |
+| `wfirma_mcp/cli.py` (new) | - | `wfirma-cli` entry point with the login subcommands. |
 | `wfirma_mcp/exceptions.py` | 4 codes | Add `AUTH`, `DENIED SCOPE REQUESTED`, `COMPANY ID REQUIRED`, `TOTAL REQUESTS LIMIT EXCEEDED`. Check the exact spelling (space or underscore) against a live response. |
 | `scripts/probe_api.py` | Builds key headers | Uses the shared client and the stored token. |
 | `.env.example`, `docker-compose.yml`, `README.md` | API keys | OAuth settings and the login flow. |
@@ -66,19 +67,18 @@ The 16 tool modules do not change. They only call `client.call(...)`.
 
 ### CLI
 
-One entry point, `wfirma-mcp`, built with `argparse` (stdlib, no new dependency):
+A separate command, `wfirma-cli`, built with `argparse` (stdlib, no new dependency):
 
 ```
-wfirma-mcp login [--read-only] [--port 8765]   # browser OAuth flow, saves the token
-wfirma-mcp companies                            # list companies from user_companies/find
-wfirma-mcp use <company_id>                     # store the default company
-wfirma-mcp status                               # who is logged in, company, scopes, token age
-wfirma-mcp logout                               # delete the stored token
-wfirma-mcp serve [--http]                       # run the MCP server (also the default with no subcommand)
+wfirma-cli login [--read-only] [--port 8765]   # browser OAuth flow, saves the token
+wfirma-cli companies                            # list companies from user_companies/find
+wfirma-cli use <company_id>                     # store the default company
+wfirma-cli status                               # who is logged in, company, scopes, token age
+wfirma-cli logout                               # delete the stored token
 ```
 
-Running `wfirma-mcp` with no subcommand keeps starting the server. Existing MCP
-client configs then keep working.
+`wfirma-mcp` stays the MCP server command and is not changed, so existing MCP
+client configs keep working. Both commands share the same token store.
 
 ### Login flow
 
@@ -95,7 +95,7 @@ client configs then keep working.
    step 0 below).
 6. Save the token response and the time it was issued.
 7. If the account has one company, store its id. If it has several, list them
-   and ask the user to run `wfirma-mcp use <id>`.
+   and ask the user to run `wfirma-cli use <id>`.
 
 `--read-only` asks only for `*-read` scopes. Write tools then fail with
 `DENIED SCOPE REQUESTED`, which is a cheap way to limit what an AI agent can do.
@@ -144,11 +144,11 @@ if company_id:
     params["company_id"] = company_id
 ```
 
-- Read the token from the store **on each call**. After `wfirma-mcp login`, a
+- Read the token from the store **on each call**. After `wfirma-cli login`, a
   running server then picks up the new token without a restart.
 - If `expires_at` has passed and a `refresh_token` exists, refresh first, once,
   under an `asyncio.Lock`. Without a refresh token, raise `WfirmaAuthError`
-  with the message "Session expired, run `wfirma-mcp login`".
+  with the message "Session expired, run `wfirma-cli login`".
 - On an `AUTH` response, raise the same error. Do not retry in a loop.
 - Keep XML. A JSON switch is a separate change and is not needed for auth.
 - Use one `httpx.AsyncClient` with an explicit timeout, instead of a new client per call.
@@ -173,13 +173,13 @@ if company_id:
    exchange, refresh if supported. Tests with `respx` and a fake callback request.
 3. `client.py`: bearer header, query parameters, new error map, shared `AsyncClient`.
    Update `tests/test_client.py`.
-4. `cli.py`: subcommands; `server.py` keeps `create_server()` and gets `serve`.
-   Point `[project.scripts] wfirma-mcp` at `wfirma_mcp.cli:main`.
+4. `cli.py`: subcommands. Add `wfirma-cli = "wfirma_mcp.cli:main"` to
+   `[project.scripts]`, next to the existing `wfirma-mcp`.
 5. HTTP transport hardening (above).
 6. Remove the API-key code: env vars, the `.env` comment parser, headers in `probe_api.py`.
 7. Update `README.md`, `.env.example` and `docker-compose.yml`. Add a short
    "Registering the OAuth app" section with the wFirma menu path.
-8. Smoke test end to end: `login`, `companies`, `serve`, then `find_invoices`
+8. Smoke test end to end: `wfirma-cli login`, `wfirma-cli companies`, `wfirma-mcp`, then `find_invoices`
    from Claude Code.
 
 Each step is one commit. Steps 1-3 can go in before the CLI exists.
